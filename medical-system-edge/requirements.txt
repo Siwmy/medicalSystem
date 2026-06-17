@@ -1,0 +1,10 @@
+flask>=3.0
+paho-mqtt>=1.6
+numpy>=1.26
+wfdb>=4.1
+torch>=2.2
+onnx>=1.16
+onnxscript>=0.1
+onnxruntime>=1.18
+# Optional future second-stage inference backends:
+# tflite-runtime>=2.14

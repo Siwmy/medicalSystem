@@ -1,0 +1,589 @@
+{% extends "base.html" %}
+{% set active_page = 'home' %}
+{% block title %}健康守护 - 首页{% endblock %}
+
+{% block content %}
+<div class="page home-page">
+    <header class="home-header">
+        <div class="greeting">
+            <h1>健康守护</h1>
+            <p class="date" id="currentDate"></p>
+        </div>
+        <div class="device-badge" id="deviceBadge">
+            <span class="dot offline"></span>
+            <span>设备离线</span>
+        </div>
+    </header>
+
+    <section class="device-panel">
+        <div class="device-panel-head">
+            <div>
+                <h3 class="section-title">设备连接状态</h3>
+                <p class="device-panel-sub" id="mqttStatusText">正在检查 MQTT 监听状态...</p>
+            </div>
+            <div class="device-panel-badge" id="mqttStatusBadge">--</div>
+        </div>
+        <div class="device-grid" id="deviceGrid">
+            <div class="alert-empty">暂无设备接入</div>
+        </div>
+    </section>
+
+    <div class="health-score-section">
+        <div class="health-score-ring">
+            <svg viewBox="0 0 200 200" class="score-svg">
+                <circle cx="100" cy="100" r="85" class="score-bg"/>
+                <circle cx="100" cy="100" r="85" class="score-progress" id="scoreProgress"
+                    stroke-dasharray="534" stroke-dashoffset="534"/>
+            </svg>
+            <div class="score-text">
+                <span class="score-value" id="healthScore">--</span>
+                <span class="score-label">健康评分</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="metric-grid">
+        <a href="/heart_rate" class="metric-card heart-rate-card">
+            <div class="card-icon">
+                <svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+            </div>
+            <div class="card-info">
+                <span class="card-value" id="hrValue">--</span>
+                <span class="card-unit">bpm</span>
+            </div>
+            <span class="card-label">心率</span>
+            <canvas class="mini-chart" id="hrMiniChart" width="160" height="50"></canvas>
+        </a>
+
+        <a href="/ecg" class="metric-card ecg-card">
+            <div class="card-icon">
+                <svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 13h4l2-4 4 10 2-6h6"/></svg>
+            </div>
+            <div class="card-info">
+                <span class="card-value" id="ecgValue">--</span>
+                <span class="card-unit">bpm</span>
+            </div>
+            <span class="card-label" id="ecgLabel">ECG 监护</span>
+            <div class="ecg-home-status waiting" id="ecgHomeStatus">等待波形</div>
+        </a>
+
+        <a href="/blood_pressure" class="metric-card bp-card">
+            <div class="card-icon">
+                <svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
+            </div>
+            <div class="card-info">
+                <span class="card-value" id="bpValue">--/--</span>
+                <span class="card-unit">mmHg</span>
+            </div>
+            <span class="card-label">血压</span>
+            <canvas class="mini-chart" id="bpMiniChart" width="160" height="50"></canvas>
+        </a>
+
+        <a href="/blood_oxygen" class="metric-card spo2-card">
+            <div class="card-icon">
+                <svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg>
+            </div>
+            <div class="card-info">
+                <span class="card-value" id="spo2Value">--</span>
+                <span class="card-unit">%</span>
+            </div>
+            <span class="card-label">血氧</span>
+            <canvas class="mini-chart" id="spo2MiniChart" width="160" height="50"></canvas>
+        </a>
+
+        <!-- 睡眠模块已隐藏
+        <a href="/sleep" class="metric-card sleep-card">
+            <div class="card-icon">
+                <svg viewBox="0 0 24 24"><path fill="currentColor" d="M12.43 2.3c-2.38-.59-4.68-.27-6.63.64-.35.16-.41.64-.1.86C8.3 5.6 9.67 8.5 9.67 11.67c0 3.17-1.37 6.07-3.97 7.87-.31.22-.25.7.1.86 1.2.56 2.55.87 3.96.87 5.18 0 9.39-4.21 9.39-9.4 0-4.36-2.98-8.03-7.05-9.22a.37.37 0 00-.1-.02z"/></svg>
+            </div>
+            <div class="card-info">
+                <span class="card-value" id="sleepValue">--</span>
+                <span class="card-unit">小时</span>
+            </div>
+            <span class="card-label">睡眠</span>
+            <div class="sleep-bar-container" id="sleepBar"></div>
+        </a>
+        -->
+
+        <a href="/temperature" class="metric-card temp-card">
+            <div class="card-icon">
+                <svg viewBox="0 0 24 24"><path fill="currentColor" d="M15 13V5c0-1.66-1.34-3-3-3S9 3.34 9 5v8c-1.21.91-2 2.37-2 4 0 2.76 2.24 5 5 5s5-2.24 5-5c0-1.63-.79-3.09-2-4zm-4-8c0-.55.45-1 1-1s1 .45 1 1v4h-2V5z"/></svg>
+            </div>
+            <div class="card-info">
+                <span class="card-value" id="tempValue">--</span>
+                <span class="card-unit">°C</span>
+            </div>
+            <span class="card-label">体温</span>
+            <canvas class="mini-chart" id="tempMiniChart" width="160" height="50"></canvas>
+        </a>
+    </div>
+
+    <div class="alert-section">
+        <h3 class="section-title">当前患者异常</h3>
+        <div class="alert-list" id="alertList">
+            <div class="alert-empty">当前患者暂无异常</div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    let activePatientId = null;
+    let knownPatientIds = ['patient_001', 'patient_002', 'patient_003'];
+    const ALERT_STORAGE_KEY = 'edge_patient_alert_history_v1';
+    const MAX_ALERTS_PER_PATIENT = 200;
+    const ALERT_DEDUP_SECONDS = 60;
+    let patientAlertHistory = loadAlertHistory();
+    const now = new Date();
+    const weekDays = ['日', '一', '二', '三', '四', '五', '六'];
+    document.getElementById('currentDate').textContent =
+        `${now.getMonth() + 1}月${now.getDate()}日 星期${weekDays[now.getDay()]}`;
+
+    function formatRelativeTime(ts) {
+        if (!ts) return '暂无心跳';
+        const delta = Math.max(0, Math.floor(Date.now() / 1000 - ts));
+        if (delta < 60) return `${delta} 秒前`;
+        if (delta < 3600) return `${Math.floor(delta / 60)} 分钟前`;
+        return `${Math.floor(delta / 3600)} 小时前`;
+    }
+
+    function deviceTypeText(type) {
+        if (type === 'smart_watch') return '手环';
+        if (type === 'ecg_monitor') return '心电监护仪';
+        return '未知设备';
+    }
+
+    function pickActivePatient(patients) {
+        if (!patients || patients.length === 0) {
+            activePatientId = null;
+            return null;
+        }
+        const selected = activePatientId
+            ? patients.find(patient => patient.patient_id === activePatientId)
+            : null;
+        const activePatient = selected || patients[0];
+        activePatientId = activePatient.patient_id;
+        return activePatient;
+    }
+
+    function sortPatients(patients) {
+        const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+        return [...(patients || [])].sort((a, b) =>
+            collator.compare(String(a.patient_id || ''), String(b.patient_id || ''))
+        );
+    }
+
+    function buildPatientSlots(onlinePatients) {
+        const byId = new Map((onlinePatients || []).map(patient => [String(patient.patient_id), patient]));
+        (onlinePatients || []).forEach(patient => {
+            const patientId = String(patient.patient_id || '');
+            if (patientId && !knownPatientIds.includes(patientId)) {
+                knownPatientIds.push(patientId);
+            }
+        });
+        knownPatientIds = sortPatients(knownPatientIds.map(patientId => ({ patient_id: patientId })))
+            .map(patient => patient.patient_id);
+        return knownPatientIds.map(patientId => byId.get(patientId) || {
+            patient_id: patientId,
+            online: false,
+            latest: {},
+            ecg: null,
+        });
+    }
+
+    function patientDisplayName(patient) {
+        const patientId = String(patient.patient_id || '');
+        const match = patientId.match(/(\d+)$/);
+        if (!match) return patientId || '未知患者';
+        return `患者 ${Number(match[1])}`;
+    }
+
+    function buildCurrentAlerts(patient) {
+        if (!patient) return [];
+        const data = patient.latest || {};
+        const ecg = patient.ecg;
+        const patientId = patient.patient_id;
+        const alerts = [];
+
+        function pushAlert(metric, level, message, value, ts) {
+            alerts.push({
+                time: ts || Date.now() / 1000,
+                level,
+                metric,
+                message,
+                value,
+                patient_id: patientId,
+            });
+        }
+
+        if (data.heart_rate) {
+            const hr = Number(data.heart_rate.value);
+            if (hr < 50 || hr > 120) pushAlert('heart_rate', 'critical', `心率异常，当前 ${hr}bpm`, hr, data.heart_rate.time);
+            else if (hr < 55 || hr > 100) pushAlert('heart_rate', 'warning', `心率接近异常范围，当前 ${hr}bpm`, hr, data.heart_rate.time);
+        }
+
+        if (data.blood_pressure_systolic && data.blood_pressure_diastolic) {
+            const sys = Number(data.blood_pressure_systolic.value);
+            const dia = Number(data.blood_pressure_diastolic.value);
+            const ts = Math.max(data.blood_pressure_systolic.time || 0, data.blood_pressure_diastolic.time || 0);
+            if (sys >= 160 || dia >= 100) pushAlert('blood_pressure', 'critical', `血压明显偏高，当前 ${sys}/${dia}mmHg`, `${sys}/${dia}`, ts);
+            else if (sys >= 140 || dia >= 90) pushAlert('blood_pressure', 'warning', `血压偏高，当前 ${sys}/${dia}mmHg`, `${sys}/${dia}`, ts);
+            else if (sys < 90 || dia < 60) pushAlert('blood_pressure', 'warning', `血压偏低，当前 ${sys}/${dia}mmHg`, `${sys}/${dia}`, ts);
+        }
+
+        if (data.blood_oxygen) {
+            const spo2 = Number(data.blood_oxygen.value);
+            if (spo2 < 90) pushAlert('blood_oxygen', 'critical', `血氧明显偏低，当前 ${spo2}%`, spo2, data.blood_oxygen.time);
+            else if (spo2 < 93) pushAlert('blood_oxygen', 'warning', `血氧偏低，当前 ${spo2}%`, spo2, data.blood_oxygen.time);
+        }
+
+        if (data.temperature) {
+            const temp = Number(data.temperature.value);
+            if (temp >= 37.8) pushAlert('temperature', 'critical', `体温升高，当前 ${temp}°C`, temp, data.temperature.time);
+            else if (temp < 35.5) pushAlert('temperature', 'warning', `体温偏低，当前 ${temp}°C`, temp, data.temperature.time);
+            else if (temp >= 37.3) pushAlert('temperature', 'warning', `体温偏高，当前 ${temp}°C`, temp, data.temperature.time);
+        }
+
+        if (ecg && ecg.analysis && ecg.analysis.status && ecg.analysis.status !== 'normal') {
+            const analysis = ecg.analysis;
+            pushAlert('ecg', analysis.status === 'critical' ? 'critical' : 'warning', analysis.message || 'ECG异常', analysis.derived_heart_rate, ecg.time);
+        }
+
+        return alerts;
+    }
+
+    function loadAlertHistory() {
+        try {
+            const raw = localStorage.getItem(ALERT_STORAGE_KEY);
+            const parsed = raw ? JSON.parse(raw) : {};
+            return parsed && typeof parsed === 'object' ? parsed : {};
+        } catch (e) {
+            console.warn('读取患者异常历史失败:', e);
+            return {};
+        }
+    }
+
+    function saveAlertHistory() {
+        try {
+            localStorage.setItem(ALERT_STORAGE_KEY, JSON.stringify(patientAlertHistory));
+        } catch (e) {
+            console.warn('保存患者异常历史失败:', e);
+        }
+    }
+
+    function alertSignature(alert) {
+        return [
+            alert.patient_id || '',
+            alert.metric || '',
+            alert.level || '',
+            alert.message || '',
+            alert.value ?? '',
+        ].join('|');
+    }
+
+    function mergePatientAlerts(patientId, currentAlerts) {
+        if (!patientId) return [];
+        const key = String(patientId);
+        const existing = Array.isArray(patientAlertHistory[key]) ? patientAlertHistory[key] : [];
+        let changed = false;
+
+        currentAlerts.forEach(alert => {
+            const normalized = {
+                ...alert,
+                time: Number(alert.time || Date.now() / 1000),
+                patient_id: key,
+            };
+            const signature = alertSignature(normalized);
+            const duplicate = existing.find(item =>
+                alertSignature(item) === signature &&
+                Math.abs(Number(item.time || 0) - normalized.time) < ALERT_DEDUP_SECONDS
+            );
+            if (!duplicate) {
+                existing.push(normalized);
+                changed = true;
+            }
+        });
+
+        existing.sort((a, b) => Number(b.time || 0) - Number(a.time || 0));
+        patientAlertHistory[key] = existing.slice(0, MAX_ALERTS_PER_PATIENT);
+        if (changed) saveAlertHistory();
+        return patientAlertHistory[key];
+    }
+
+    function getPatientAlerts(patientId) {
+        if (!patientId) return [];
+        const alerts = patientAlertHistory[String(patientId)];
+        return Array.isArray(alerts) ? alerts : [];
+    }
+
+    async function refreshHome() {
+        try {
+            const patientRes = await fetch('/api/patients/online');
+            const patients = buildPatientSlots(await patientRes.json());
+            const activePatient = pickActivePatient(patients);
+
+            renderPatientHeader(patients, activePatient);
+            renderPatientPanel(patients, activePatient);
+            renderMetrics(activePatient ? activePatient.latest || {} : {}, activePatient ? activePatient.ecg : null);
+            renderScore(activePatient ? activePatient.latest || {} : {}, activePatient ? activePatient.ecg : null);
+            renderAlerts(activePatient ? mergePatientAlerts(activePatient.patient_id, buildCurrentAlerts(activePatient)) : []);
+            drawMiniCharts(activePatient ? activePatient.patient_id : null);
+        } catch (e) {
+            console.error('刷新失败:', e);
+        }
+    }
+
+    function renderPatientHeader(patients, activePatient) {
+        const badge = document.getElementById('deviceBadge');
+        if (activePatient) {
+            badge.innerHTML = `<span class="dot online"></span><span>当前患者 ${activePatient.patient_id}</span>`;
+        } else {
+            badge.innerHTML = '<span class="dot offline"></span><span>暂无在线患者</span>';
+        }
+    }
+
+    function renderPatientPanel(patients, activePatient) {
+        const mqttStatusText = document.getElementById('mqttStatusText');
+        const mqttStatusBadge = document.getElementById('mqttStatusBadge');
+        mqttStatusText.textContent = '点击患者卡片切换当前显示';
+        mqttStatusBadge.textContent = `${patients.length} 位在线`;
+        mqttStatusBadge.className = 'device-panel-badge ' + (patients.length ? 'online' : 'fallback');
+
+        const deviceGrid = document.getElementById('deviceGrid');
+        if (!patients.length) {
+            deviceGrid.innerHTML = '<div class="alert-empty">暂无在线患者</div>';
+            return;
+        }
+
+        deviceGrid.innerHTML = patients.map((patient, index) => {
+            const active = activePatient && patient.patient_id === activePatient.patient_id;
+            const latest = patient.latest || {};
+            const hr = latest.heart_rate ? latest.heart_rate.value : '--';
+            const spo2 = latest.blood_oxygen ? latest.blood_oxygen.value : '--';
+            const cls = patient.online ? 'online' : 'offline';
+            return `<div class="device-card ${cls} patient-card ${active ? 'active' : ''}" data-patient-index="${index}">
+                <div class="device-card-head">
+                    <span class="device-type-pill ${cls}">${patientDisplayName(patient)}</span>
+                    <span class="device-online-text">${active ? '当前显示' : (patient.online ? '在线' : '等待数据')}</span>
+                </div>
+                <div class="device-id">${patient.patient_id}</div>
+                <div class="device-meta">心率：${hr} bpm · 血氧：${spo2}%</div>
+                <div class="device-meta">最近活跃：${formatRelativeTime(patient.last_seen)}</div>
+            </div>`;
+        }).join('');
+
+        deviceGrid.querySelectorAll('.patient-card').forEach(card => {
+            card.addEventListener('click', () => {
+                const selected = patients[Number(card.dataset.patientIndex || 0)];
+                activePatientId = selected.patient_id;
+                renderPatientHeader(patients, selected);
+                renderPatientPanel(patients, selected);
+                renderMetrics(selected.latest || {}, selected.ecg);
+                renderScore(selected.latest || {}, selected.ecg);
+                renderAlerts(mergePatientAlerts(selected.patient_id, buildCurrentAlerts(selected)));
+                drawMiniCharts(selected.patient_id);
+            });
+        });
+    }
+
+    function renderDeviceHeader(data) {
+        const badge = document.getElementById('deviceBadge');
+        if (data.device && data.device.online) {
+            badge.innerHTML = '<span class="dot online"></span><span>设备在线</span>';
+        } else {
+            badge.innerHTML = '<span class="dot offline"></span><span>设备离线</span>';
+        }
+    }
+
+    function renderDevicePanel(data) {
+        const mqttRunning = !!(data.mqtt_listener && data.mqtt_listener.running);
+        const mqttStatusText = document.getElementById('mqttStatusText');
+        const mqttStatusBadge = document.getElementById('mqttStatusBadge');
+        mqttStatusText.textContent = mqttRunning
+            ? 'MQTT 监听已启动，等待终端设备上报数据'
+            : 'MQTT 不可用，当前使用内置模拟数据';
+        mqttStatusBadge.textContent = mqttRunning ? 'MQTT 在线' : '模拟模式';
+        mqttStatusBadge.className = 'device-panel-badge ' + (mqttRunning ? 'online' : 'fallback');
+
+        const deviceGrid = document.getElementById('deviceGrid');
+        const devices = data.devices || [];
+        if (devices.length === 0) {
+            deviceGrid.innerHTML = '<div class="alert-empty">暂无设备接入</div>';
+            return;
+        }
+
+        deviceGrid.innerHTML = devices.map(device => {
+            const cls = device.online ? 'online' : 'offline';
+            return `<div class="device-card ${cls}">
+                <div class="device-card-head">
+                    <span class="device-type-pill ${cls}">${deviceTypeText(device.device_type)}</span>
+                    <span class="device-online-text">${device.online ? '在线' : '离线'}</span>
+                </div>
+                <div class="device-id">${device.device_id}</div>
+                <div class="device-meta">最近活跃：${formatRelativeTime(device.last_seen)}</div>
+                <div class="device-meta">Topic：${device.last_topic || '暂无'}</div>
+            </div>`;
+        }).join('');
+    }
+
+    function renderMetrics(data, ecg) {
+        document.getElementById('hrValue').textContent = '--';
+        document.getElementById('bpValue').textContent = '--/--';
+        document.getElementById('spo2Value').textContent = '--';
+        document.getElementById('tempValue').textContent = '--';
+
+        if (data.heart_rate) {
+            document.getElementById('hrValue').textContent = data.heart_rate.value;
+        }
+        if (data.blood_pressure_systolic && data.blood_pressure_diastolic) {
+            document.getElementById('bpValue').textContent =
+                `${data.blood_pressure_systolic.value}/${data.blood_pressure_diastolic.value}`;
+        }
+        if (data.blood_oxygen) {
+            document.getElementById('spo2Value').textContent = data.blood_oxygen.value;
+        }
+        if (data.temperature) {
+            document.getElementById('tempValue').textContent = data.temperature.value;
+        }
+
+        const ecgStatusEl = document.getElementById('ecgHomeStatus');
+        const ecgLabelEl = document.getElementById('ecgLabel');
+        if (ecg && ecg.analysis) {
+            const analysis = ecg.analysis;
+            document.getElementById('ecgValue').textContent = analysis.derived_heart_rate ?? '--';
+            ecgStatusEl.textContent = analysis.message || 'ECG 波形已接入';
+            ecgStatusEl.className = 'ecg-home-status ' + (analysis.status || 'normal');
+            ecgLabelEl.textContent = analysis.possible_af ? '疑似房颤' :
+                analysis.possible_pvc ? '疑似室早' :
+                analysis.irregular_rhythm ? '节律不齐' : 'ECG 监护';
+        } else {
+            document.getElementById('ecgValue').textContent = '--';
+            ecgStatusEl.textContent = '等待波形';
+            ecgStatusEl.className = 'ecg-home-status waiting';
+            ecgLabelEl.textContent = 'ECG 监护';
+        }
+
+        // 睡眠模块已隐藏
+        // fetch('/api/sleep_summary')
+        //     .then(res => res.json())
+        //     .then(sleepData => {
+        //         const totalHours = (sleepData.total / 3600).toFixed(1);
+        //         if (sleepData.total > 0) {
+        //             document.getElementById('sleepValue').textContent = totalHours;
+        //         }
+        //     })
+        //     .catch(() => {});
+    }
+
+    function renderScore(data, ecg) {
+        let score = 100;
+        if (data.heart_rate) {
+            const hr = data.heart_rate.value;
+            if (hr < 50 || hr > 120) score -= 20;
+            else if (hr < 55 || hr > 100) score -= 10;
+        }
+        if (data.blood_oxygen) {
+            const spo2 = data.blood_oxygen.value;
+            if (spo2 < 90) score -= 30;
+            else if (spo2 < 93) score -= 15;
+            else if (spo2 < 95) score -= 5;
+        }
+        if (data.temperature) {
+            const t = data.temperature.value;
+            if (t < 35.5 || t > 38) score -= 20;
+            else if (t > 37.3) score -= 10;
+        }
+        if (ecg && ecg.analysis) {
+            if (ecg.analysis.status === 'critical') score -= 25;
+            else if (ecg.analysis.status === 'warning') score -= 12;
+        }
+
+        score = Math.max(0, Math.min(100, score));
+        document.getElementById('healthScore').textContent = score;
+        const circumference = 534;
+        const offset = circumference - (score / 100) * circumference;
+        const progress = document.getElementById('scoreProgress');
+        progress.style.strokeDashoffset = offset;
+        progress.style.stroke = score >= 80 ? '#4ade80' : score >= 60 ? '#fbbf24' : '#ef4444';
+    }
+
+    function renderAlerts(alerts) {
+        const alertList = document.getElementById('alertList');
+        if (alerts.length > 0) {
+            alertList.innerHTML = alerts.slice(0, 20).map(a => {
+                const time = new Date(Number(a.time || 0) * 1000).toLocaleString('zh-CN', {
+                    month: '2-digit',
+                    day: '2-digit',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                });
+                const cls = a.level === 'critical' ? 'alert-critical' : 'alert-warning';
+                return `<div class="alert-item ${cls}">
+                    <span class="alert-time">${time}</span>
+                    <span class="alert-patient">${a.patient_id || ''}</span>
+                    <span class="alert-msg">${a.message}</span>
+                </div>`;
+            }).join('');
+        } else {
+            alertList.innerHTML = '<div class="alert-empty">当前患者暂无异常记录</div>';
+        }
+    }
+
+    async function drawMiniCharts(patientId) {
+        const metrics = [
+            { id: 'hrMiniChart', key: 'heart_rate', color: '#ef4444' },
+            { id: 'bpMiniChart', key: 'blood_pressure_systolic', color: '#f97316' },
+            { id: 'spo2MiniChart', key: 'blood_oxygen', color: '#22c55e' },
+            { id: 'tempMiniChart', key: 'temperature', color: '#06b6d4' },
+        ];
+        for (const metric of metrics) {
+            try {
+                const patientQuery = patientId ? `&patient_id=${encodeURIComponent(patientId)}` : '';
+                const res = await fetch(`/api/history/${metric.key}?seconds=120${patientQuery}`);
+                const history = await res.json();
+                drawMiniChart(metric.id, history, metric.color);
+            } catch (e) {}
+        }
+    }
+
+    function drawMiniChart(canvasId, data, color) {
+        const canvas = document.getElementById(canvasId);
+        if (!canvas || data.length < 2) return;
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width;
+        const h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        const values = data.map(item => item.value);
+        const min = Math.min(...values);
+        const max = Math.max(...values);
+        const range = max - min || 1;
+
+        ctx.beginPath();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.5;
+        values.forEach((value, index) => {
+            const x = (index / (values.length - 1)) * w;
+            const y = h - ((value - min) / range) * (h - 10) - 5;
+            if (index === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        const grad = ctx.createLinearGradient(0, 0, 0, h);
+        grad.addColorStop(0, color + '30');
+        grad.addColorStop(1, color + '05');
+        ctx.lineTo(w, h);
+        ctx.lineTo(0, h);
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.fill();
+    }
+
+    refreshHome();
+    setInterval(refreshHome, 2000);
+});
+</script>
+{% endblock %}

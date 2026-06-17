@@ -1,0 +1,86 @@
+# Python caches and local environments
+__pycache__/
+*.py[cod]
+*$py.class
+.python-version
+.venv/
+venv/
+env/
+ENV/
+
+# IDE and OS files
+.idea/
+.vscode/
+.claude/
+.DS_Store
+Thumbs.db
+*.git-backup-before-root-import/
+.git-backup-before-root-import/
+
+# Local configuration and secrets
+.env
+.env.*
+*.env
+settings.env
+*.local
+*.local.*
+
+# Logs and runtime output
+*.log
+logs/
+outputs/
+build/
+dist/
+*.tmp
+*.temp
+
+# Training data and generated datasets
+data/
+**/data/
+datasets/
+**/datasets/
+training_data/
+**/training_data/
+*.csv
+*.tsv
+*.npz
+*.npy
+*.mat
+*.dat
+*.hea
+*.atr
+*.zip
+*.tar
+*.tar.gz
+*.7z
+
+# Model weights, checkpoints, and training artifacts
+models/training_runs/
+**/models/training_runs/
+checkpoints/
+**/checkpoints/
+runs/
+**/runs/
+*.pt
+*.pth
+*.onnx
+*.ckpt
+*.pkl
+*.pickle
+*.joblib
+*.h5
+*.hdf5
+*.safetensors
+
+# Frontend and package manager artifacts
+node_modules/
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# Docker and database local state
+*.db
+*.sqlite
+*.sqlite3
+mysql_data/
+influxdb_data/

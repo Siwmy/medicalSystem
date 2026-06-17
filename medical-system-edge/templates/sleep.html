@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+{% set active_page = 'sleep' %}
+{% block title %}健康守护 - 睡眠{% endblock %}
+
+{% block content %}
+<div class="page detail-page">
+    <header class="detail-header">
+        <a href="/" class="back-btn">
+            <svg viewBox="0 0 24 24"><path fill="currentColor" d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
+        </a>
+        <h2 class="detail-title">睡眠分析</h2>
+    </header>
+
+    <div class="gauge-section">
+        <div class="gauge-ring">
+            <svg viewBox="0 0 200 200" class="gauge-svg">
+                <circle cx="100" cy="100" r="85" class="gauge-bg"/>
+                <circle cx="100" cy="100" r="85" class="gauge-progress" id="sleepGauge"
+                    stroke="#8b5cf6" stroke-dasharray="534" stroke-dashoffset="534"/>
+            </svg>
+            <div class="gauge-center">
+                <span class="gauge-value" id="sleepHours">--</span>
+                <span class="gauge-unit">小时</span>
+                <span class="gauge-status status-normal" id="sleepQuality">--</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 睡眠阶段条 -->
+    <div style="padding: 0 16px; margin-bottom: 20px;">
+        <div class="chart-title">睡眠阶段分布</div>
+        <div class="sleep-stage-bar" id="sleepStageBar">
+            <div class="stage-deep" style="width: 25%">深睡</div>
+            <div class="stage-light" style="width: 40%">浅睡</div>
+            <div class="stage-rem" style="width: 20%">REM</div>
+            <div class="stage-awake" style="width: 15%">清醒</div>
+        </div>
+    </div>
+
+    <!-- 睡眠统计 -->
+    <div class="sleep-stats-grid">
+        <div class="sleep-stat">
+            <div class="sleep-stat-label">深睡时长</div>
+            <div class="sleep-stat-value" id="deepTime">--</div>
+            <div class="sleep-stat-sub" id="deepPct">--%</div>
+        </div>
+        <div class="sleep-stat">
+            <div class="sleep-stat-label">浅睡时长</div>
+            <div class="sleep-stat-value" id="lightTime">--</div>
+            <div class="sleep-stat-sub" id="lightPct">--%</div>
+        </div>
+        <div class="sleep-stat">
+            <div class="sleep-stat-label">REM时长</div>
+            <div class="sleep-stat-value" id="remTime">--</div>
+            <div class="sleep-stat-sub" id="remPct">--%</div>
+        </div>
+        <div class="sleep-stat">
+            <div class="sleep-stat-label">清醒时长</div>
+            <div class="sleep-stat-value" id="awakeTime">--</div>
+            <div class="sleep-stat-sub" id="awakePct">--%</div>
+        </div>
+    </div>
+
+    <!-- 睡眠阶段时间线 -->
+    <div class="chart-section">
+        <div class="chart-title">睡眠时间线</div>
+        <div class="chart-container">
+            <canvas class="main-chart" id="sleepChart" style="height: 160px;"></canvas>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    async function refresh() {
+        try {
+            const [summaryRes, histRes] = await Promise.all([
+                fetch('/api/sleep_summary'),
+                fetch('/api/history/sleep?seconds=28800'),
+            ]);
+            const summary = await summaryRes.json();
+            const hist = await histRes.json();
+
+            const totalHours = (summary.total / 3600).toFixed(1);
+            document.getElementById('sleepHours').textContent = totalHours;
+
+            // 质量评估
+            const deepPct = summary.deep_pct || 0;
+            let quality = '良好';
+            let cls = 'status-normal';
+            if (deepPct >= 20) { quality = '优秀'; }
+            else if (deepPct < 10) { quality = '较差'; cls = 'status-warning'; }
+            const statusEl = document.getElementById('sleepQuality');
+            statusEl.textContent = quality;
+            statusEl.className = 'gauge-status ' + cls;
+
+            // 仪表盘 (0-10小时)
+            const pct = Math.min(1, parseFloat(totalHours) / 10);
+            document.getElementById('sleepGauge').style.strokeDashoffset = 534 - pct * 534;
+
+            // 阶段条
+            if (summary.total > 0) {
+                const bar = document.getElementById('sleepStageBar');
+                bar.innerHTML = `
+                    <div class="stage-deep" style="width:${summary.deep_pct}%">深睡</div>
+                    <div class="stage-light" style="width:${summary.light_pct}%">浅睡</div>
+                    <div class="stage-rem" style="width:${summary.rem_pct}%">REM</div>
+                    <div class="stage-awake" style="width:${summary.awake_pct}%">清醒</div>
+                `;
+            }
+
+            // 时长统计
+            const fmt = (s) => {
+                const h = Math.floor(s / 3600);
+                const m = Math.floor((s % 3600) / 60);
+                return h > 0 ? `${h}h${m}m` : `${m}m`;
+            };
+            document.getElementById('deepTime').textContent = fmt(summary.deep);
+            document.getElementById('deepPct').textContent = `${summary.deep_pct}%`;
+            document.getElementById('lightTime').textContent = fmt(summary.light);
+            document.getElementById('lightPct').textContent = `${summary.light_pct}%`;
+            document.getElementById('remTime').textContent = fmt(summary.rem);
+            document.getElementById('remPct').textContent = `${summary.rem_pct}%`;
+            document.getElementById('awakeTime').textContent = fmt(summary.awake);
+            document.getElementById('awakePct').textContent = `${summary.awake_pct}%`;
+
+            // 睡眠时间线图
+            if (hist.length > 1) {
+                drawSleepTimeline(hist);
+            }
+        } catch(e) { console.error(e); }
+    }
+
+    function drawSleepTimeline(data) {
+        const canvas = document.getElementById('sleepChart');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
+        canvas.width = rect.width * dpr;
+        canvas.height = rect.height * dpr;
+        ctx.scale(dpr, dpr);
+        const w = rect.width, h = rect.height;
+
+        ctx.clearRect(0, 0, w, h);
+
+        const colors = {0: '#c4b5fd', 1: '#8b5cf6', 2: '#6d28d9', 3: '#a78bfa'};
+        const labels = {0: '清醒', 1: '浅睡', 2: '深睡', 3: 'REM'};
+        const barH = 40;
+        const yOff = (h - barH) / 2;
+
+        const stageWidth = w / data.length;
+        data.forEach((d, i) => {
+            ctx.fillStyle = colors[d.value] || '#8b5cf6';
+            ctx.fillRect(i * stageWidth, yOff, stageWidth + 1, barH);
+        });
+
+        // 图例
+        const legendY = yOff + barH + 16;
+        let lx = 0;
+        Object.entries(labels).forEach(([stage, label]) => {
+            ctx.fillStyle = colors[stage];
+            ctx.fillRect(lx, legendY, 10, 10);
+            ctx.fillStyle = 'rgba(255,255,255,0.5)';
+            ctx.font = '10px Inter';
+            ctx.textAlign = 'left';
+            ctx.fillText(label, lx + 14, legendY + 9);
+            lx += ctx.measureText(label).width + 28;
+        });
+    }
+
+    refresh();
+    setInterval(refresh, 3000);
+});
+</script>
+{% endblock %}

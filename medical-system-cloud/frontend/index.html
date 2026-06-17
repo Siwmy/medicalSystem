@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智能健康监控系统 — 医生工作站</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card: #1e293b;
+            --border: #334155;
+            --text: #e2e8f0;
+            --text-muted: #94a3b8;
+            --primary: #3b82f6;
+            --success: #22c55e;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --radius: 12px;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+        }
+        .header {
+            background: linear-gradient(135deg, #1e3a5f, #0f172a);
+            padding: 20px 32px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+        .header h1 { font-size: 22px; font-weight: 700; }
+        .header .badge {
+            background: var(--primary);
+            color: white;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+        }
+        .header .status-dot {
+            width: 8px; height: 8px;
+            border-radius: 50%;
+            background: var(--success);
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+        .container { max-width: 1400px; margin: 0 auto; padding: 24px; }
+
+        /* Stats Row */
+        .stats-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        .stat-card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 20px;
+        }
+        .stat-card .label { color: var(--text-muted); font-size: 13px; margin-bottom: 4px; }
+        .stat-card .value { font-size: 28px; font-weight: 700; }
+        .stat-card .value.danger { color: var(--danger); }
+        .stat-card .value.success { color: var(--success); }
+
+        /* Patient Selector */
+        .controls {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 24px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+        select, button {
+            background: var(--card);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px 16px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        select:hover, button:hover { border-color: var(--primary); }
+        button.primary {
+            background: var(--primary);
+            border-color: var(--primary);
+            font-weight: 600;
+        }
+        button.primary:hover { background: #2563eb; }
+        button.secondary {
+            background: transparent;
+            border-color: var(--border);
+            color: var(--text);
+            font-weight: 600;
+        }
+        button.secondary:hover { border-color: var(--primary); color: white; }
+        button:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+            border-color: var(--border);
+        }
+        button:disabled:hover {
+            border-color: var(--border);
+            color: var(--text);
+        }
+        button.danger { background: var(--danger); border-color: var(--danger); }
+
+        /* Grid */
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        @media (max-width: 900px) { .dashboard-grid { grid-template-columns: 1fr; } }
+
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 20px;
+        }
+        .card h3 {
+            font-size: 15px;
+            color: var(--text-muted);
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .card.full-width { grid-column: 1 / -1; }
+        .card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+        .card-header h3 { margin-bottom: 0; }
+        .card-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        /* Vital Signs Table */
+        .vitals-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 12px;
+        }
+        .vital-item {
+            text-align: center;
+            padding: 16px;
+            background: rgba(255,255,255,0.03);
+            border-radius: 10px;
+            border: 1px solid var(--border);
+        }
+        .vital-item .metric { font-size: 26px; font-weight: 700; }
+        .vital-item .unit { font-size: 12px; color: var(--text-muted); }
+        .vital-item .name { font-size: 13px; color: var(--text-muted); margin-top: 4px; }
+        .vital-item.warning .metric { color: var(--warning); }
+        .vital-item.danger .metric { color: var(--danger); }
+
+        /* Alerts */
+        .alert-list { max-height: 300px; overflow-y: auto; }
+        .alert-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 12px;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            font-size: 13px;
+        }
+        .alert-item .dot {
+            width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+        }
+        .alert-item .dot.critical { background: var(--danger); }
+        .alert-item .dot.warning { background: var(--warning); }
+        .alert-item .time { color: var(--text-muted); font-size: 11px; margin-left: auto; white-space: nowrap; }
+
+        /* Report */
+        .report-content {
+            max-height: 500px;
+            overflow-y: auto;
+            line-height: 1.75;
+            font-size: 14px;
+            color: var(--text-main);
+        }
+        .report-content h1 {
+            margin: 0 0 14px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid var(--border);
+            color: var(--text-main);
+            font-size: 22px;
+        }
+        .report-content h2 {
+            margin: 18px 0 10px;
+            color: var(--primary);
+            font-size: 17px;
+        }
+        .report-content h3 {
+            margin: 14px 0 8px;
+            color: var(--text-main);
+            font-size: 15px;
+        }
+        .report-content p { margin: 8px 0; }
+        .report-content ul { margin: 8px 0 10px 18px; padding: 0; }
+        .report-content li { margin: 4px 0; }
+        .report-content table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 10px 0 14px;
+            font-size: 13px;
+        }
+        .report-content th, .report-content td {
+            border: 1px solid var(--border);
+            padding: 8px 10px;
+            text-align: left;
+            vertical-align: top;
+        }
+        .report-content th {
+            background: rgba(14, 165, 233, 0.10);
+            color: var(--primary);
+            font-weight: 700;
+        }
+        .report-meta {
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-bottom: 10px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        /* Chart container */
+        .chart-container { position: relative; height: 250px; }
+        .ecg-summary {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 12px;
+            color: var(--text-muted);
+            font-size: 13px;
+        }
+        .ecg-summary span {
+            padding: 6px 10px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: rgba(255,255,255,0.03);
+        }
+
+        /* Loading */
+        .loading {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 40px;
+            color: var(--text-muted);
+        }
+        .spinner {
+            width: 20px; height: 20px;
+            border: 2px solid var(--border);
+            border-top-color: var(--primary);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin-right: 10px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* Tab */
+        .tabs { display: flex; gap: 0; margin-bottom: 16px; }
+        .tab {
+            padding: 8px 16px;
+            font-size: 13px;
+            border: 1px solid var(--border);
+            background: transparent;
+            color: var(--text-muted);
+            cursor: pointer;
+            border-radius: 0;
+        }
+        .tab:first-child { border-radius: 8px 0 0 8px; }
+        .tab:last-child { border-radius: 0 8px 8px 0; }
+        .tab.active { background: var(--primary); color: white; border-color: var(--primary); }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <div class="status-dot"></div>
+    <h1>🩺 智能健康监控系统</h1>
+    <span class="badge">医生工作站 v1.0</span>
+</div>
+
+<div class="container">
+    <!-- Stats -->
+    <div class="stats-row">
+        <div class="stat-card">
+            <div class="label">监控患者数</div>
+            <div class="value" id="stat-patients">-</div>
+        </div>
+        <div class="stat-card">
+            <div class="label">24h 预警</div>
+            <div class="value" id="stat-alerts">-</div>
+        </div>
+        <div class="stat-card">
+            <div class="label">严重预警</div>
+            <div class="value danger" id="stat-critical">-</div>
+        </div>
+        <div class="stat-card">
+            <div class="label">系统状态</div>
+            <div class="value success" id="stat-status">连接中...</div>
+        </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls">
+        <select id="patient-select">
+            <option value="">选择患者...</option>
+        </select>
+        <select id="time-range">
+            <option value="6">最近 6 小时</option>
+            <option value="12">最近 12 小时</option>
+            <option value="24" selected>最近 24 小时</option>
+            <option value="48">最近 48 小时</option>
+            <option value="168">最近 7 天</option>
+        </select>
+        <button class="primary" onclick="loadDashboard()">🔄 刷新数据</button>
+        <button class="primary" onclick="generateReport()">📋 生成报告</button>
+    </div>
+
+    <!-- Dashboard -->
+    <div class="dashboard-grid">
+        <!-- Latest Vitals -->
+        <div class="card">
+            <h3>💓 最新体征</h3>
+            <div class="vitals-grid" id="latest-vitals">
+                <div class="vital-item"><div class="metric">--</div><div class="unit">bpm</div><div class="name">心率</div></div>
+                <div class="vital-item"><div class="metric">--/--</div><div class="unit">mmHg</div><div class="name">血压</div></div>
+                <div class="vital-item"><div class="metric">--</div><div class="unit">%</div><div class="name">血氧</div></div>
+                <div class="vital-item"><div class="metric">--</div><div class="unit">°C</div><div class="name">体温</div></div>
+            </div>
+        </div>
+
+        <!-- Recent Alerts -->
+        <div class="card">
+            <h3>⚠ 预警记录</h3>
+            <div class="alert-list" id="alert-list">
+                <div class="loading">选择患者查看预警</div>
+            </div>
+        </div>
+
+        <!-- Trend Chart -->
+        <div class="card full-width">
+            <h3>📈 体征趋势</h3>
+            <div class="tabs">
+                <button class="tab active" onclick="switchTrend('heart_rate', this)">心率</button>
+                <button class="tab" onclick="switchTrend('bp_sys', this)">收缩压</button>
+                <button class="tab" onclick="switchTrend('bp_dia', this)">舒张压</button>
+                <button class="tab" onclick="switchTrend('spo2', this)">血氧</button>
+                <button class="tab" onclick="switchTrend('temp', this)">体温</button>
+            </div>
+            <div class="chart-container">
+                <canvas id="trend-chart"></canvas>
+            </div>
+        </div>
+
+        <div class="card full-width">
+            <h3>ECG 波形</h3>
+            <div class="ecg-summary" id="ecg-summary">
+                <span>暂无 ECG 数据</span>
+            </div>
+            <div class="chart-container">
+                <canvas id="ecg-chart"></canvas>
+            </div>
+        </div>
+
+        <!-- Report -->
+        <div class="card full-width">
+            <div class="card-header">
+                <h3>📋 健康报告</h3>
+                <div class="card-actions">
+                    <button class="secondary" id="export-report-btn" onclick="exportReport()" disabled>⬇ 导出报告</button>
+                </div>
+            </div>
+            <div id="report-area">
+                <div class="loading">点击「生成报告」创建健康分析</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const API = '';
+let trendChart = null;
+let ecgChart = null;
+let currentField = 'heart_rate';
+let currentReport = null;
+
+// ── Load Stats ─────────────────────────────────────────────
+async function loadStats() {
+    try {
+        const res = await fetch(`${API}/api/stats`);
+        const data = await res.json();
+        document.getElementById('stat-patients').textContent = data.total_patients ?? 0;
+        document.getElementById('stat-alerts').textContent = data.alerts_24h ?? 0;
+        document.getElementById('stat-critical').textContent = data.critical_alerts_24h ?? 0;
+        document.getElementById('stat-status').textContent = data.influx_connected ? '在线' : '部分离线';
+    } catch (e) {
+        document.getElementById('stat-status').textContent = '连接失败';
+    }
+}
+
+// ── Load Patients ──────────────────────────────────────────
+async function loadPatients() {
+    try {
+        const res = await fetch(`${API}/api/patients`);
+        const patients = await res.json();
+        const sel = document.getElementById('patient-select');
+        sel.innerHTML = '<option value="">选择患者...</option>';
+        patients.forEach(p => {
+            const opt = document.createElement('option');
+            opt.value = p.patient_hash;
+            opt.textContent = `${p.patient_hash.slice(0,8)}... (${p.age}岁 ${p.gender === 'M' ? '男' : p.gender === 'F' ? '女' : '未知'})`;
+            sel.appendChild(opt);
+        });
+    } catch (e) {
+        console.error('加载患者列表失败', e);
+    }
+}
+
+// ── Load Latest Vitals ─────────────────────────────────────
+async function loadLatest(patientHash) {
+    try {
+        const res = await fetch(`${API}/api/patients/${patientHash}/latest`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const container = document.getElementById('latest-vitals');
+
+        const hr = data.heart_rate ?? '--';
+        const sys = data.bp_sys ?? '--';
+        const dia = data.bp_dia ?? '--';
+        const spo2 = data.spo2 ?? '--';
+        const temp = data.temp ?? '--';
+
+        container.innerHTML = `
+            <div class="vital-item ${hr > 120 || hr < 50 ? 'danger' : ''}">
+                <div class="metric">${hr}</div><div class="unit">bpm</div><div class="name">心率</div>
+            </div>
+            <div class="vital-item ${sys > 140 || dia > 90 ? 'warning' : sys > 180 ? 'danger' : ''}">
+                <div class="metric">${sys}/${dia}</div><div class="unit">mmHg</div><div class="name">血压</div>
+            </div>
+            <div class="vital-item ${spo2 < 90 ? 'danger' : spo2 < 95 ? 'warning' : ''}">
+                <div class="metric">${spo2}</div><div class="unit">%</div><div class="name">血氧</div>
+            </div>
+            <div class="vital-item ${temp > 37.5 ? 'warning' : temp > 39 ? 'danger' : ''}">
+                <div class="metric">${temp}</div><div class="unit">°C</div><div class="name">体温</div>
+            </div>
+        `;
+    } catch (e) {
+        console.error('加载最新体征失败', e);
+    }
+}
+
+// ── Load Alerts ────────────────────────────────────────────
+async function loadAlerts(patientHash) {
+    try {
+        const res = await fetch(`${API}/api/patients/${patientHash}/alerts?limit=30`);
+        const alerts = await res.json();
+        const container = document.getElementById('alert-list');
+
+        if (!alerts.length) {
+            container.innerHTML = '<div class="loading">暂无预警记录 ✅</div>';
+            return;
+        }
+
+        container.innerHTML = alerts.map(a => `
+            <div class="alert-item">
+                <div class="dot ${a.severity}"></div>
+                <div>
+                    <strong>${a.alert_type}</strong>: ${a.message || a.alert_value}
+                </div>
+                <div class="time">${formatTime(a.created_at)}</div>
+            </div>
+        `).join('');
+    } catch (e) {
+        console.error('加载预警失败', e);
+    }
+}
+
+// ── Load Trend Chart ───────────────────────────────────────
+async function loadTrend(patientHash, field) {
+    const hours = document.getElementById('time-range').value;
+    try {
+        const res = await fetch(`${API}/api/patients/${patientHash}/trend?hours=${hours}&field=${field}&window=2m`);
+        const json = await res.json();
+        const data = json.data || [];
+
+        const labels = data.map(d => {
+            const t = new Date(d.time);
+            return `${t.getHours()}:${String(t.getMinutes()).padStart(2,'0')}`;
+        });
+        const values = data.map(d => d.value);
+
+        const fieldLabels = {
+            heart_rate: '心率 (bpm)',
+            bp_sys: '收缩压 (mmHg)',
+            bp_dia: '舒张压 (mmHg)',
+            spo2: '血氧 (%)',
+            temp: '体温 (°C)',
+        };
+
+        const colors = {
+            heart_rate: '#ef4444',
+            bp_sys: '#f59e0b',
+            bp_dia: '#f97316',
+            spo2: '#3b82f6',
+            temp: '#a855f7',
+        };
+
+        const ctx = document.getElementById('trend-chart').getContext('2d');
+        if (trendChart) trendChart.destroy();
+
+        trendChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels,
+                datasets: [{
+                    label: fieldLabels[field] || field,
+                    data: values,
+                    borderColor: colors[field] || '#3b82f6',
+                    backgroundColor: (colors[field] || '#3b82f6') + '20',
+                    borderWidth: 2,
+                    fill: true,
+                    tension: 0.4,
+                    pointRadius: 0,
+                    pointHoverRadius: 4,
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { labels: { color: '#94a3b8' } } },
+                scales: {
+                    x: { ticks: { color: '#64748b', maxTicksLimit: 20 }, grid: { color: '#1e293b' } },
+                    y: { ticks: { color: '#64748b' }, grid: { color: '#1e293b' } },
+                },
+                interaction: { intersect: false, mode: 'index' },
+            }
+        });
+    } catch (e) {
+        console.error('加载趋势失败', e);
+    }
+}
+
+function switchTrend(field, btn) {
+    currentField = field;
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    btn.classList.add('active');
+    const patient = document.getElementById('patient-select').value;
+    if (patient) loadTrend(patient, field);
+}
+
+async function loadEcg(patientHash) {
+    const summary = document.getElementById('ecg-summary');
+    const canvas = document.getElementById('ecg-chart');
+    if (!summary || !canvas) return;
+
+    try {
+        const res = await fetch(`${API}/api/patients/${patientHash}/ecg/latest`);
+        if (!res.ok) {
+            summary.innerHTML = '<span>暂无 ECG 数据</span>';
+            if (ecgChart) {
+                ecgChart.destroy();
+                ecgChart = null;
+            }
+            return;
+        }
+
+        const data = await res.json();
+        const samples = Array.isArray(data.samples) ? data.samples : [];
+        const sampleRate = data.sample_rate || 250;
+        const analysis = data.analysis || {};
+        const label = data.model_label || analysis.model_label || data.rhythm_status || analysis.rhythm_status || 'unknown';
+        const confidence = data.model_confidence ?? analysis.model_confidence ?? 0;
+        const derivedHr = data.derived_heart_rate || analysis.derived_heart_rate || '--';
+        const message = data.message || analysis.message || analysis.model_message || '无异常说明';
+
+        summary.innerHTML = `
+            <span>设备: ${data.device_id || '--'}</span>
+            <span>采样率: ${sampleRate}Hz</span>
+            <span>样本数: ${samples.length}</span>
+            <span>推导心率: ${derivedHr}</span>
+            <span>节律/模型: ${label}</span>
+            <span>置信度: ${Number(confidence || 0).toFixed(2)}</span>
+            <span>${message}</span>
+        `;
+
+        const labels = samples.map((_, index) => (index / sampleRate).toFixed(2));
+        const ctx = canvas.getContext('2d');
+        if (ecgChart) ecgChart.destroy();
+        ecgChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels,
+                datasets: [{
+                    label: 'ECG',
+                    data: samples,
+                    borderColor: '#22c55e',
+                    backgroundColor: 'rgba(34,197,94,0.08)',
+                    borderWidth: 1.5,
+                    fill: false,
+                    tension: 0.15,
+                    pointRadius: 0,
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { labels: { color: '#94a3b8' } } },
+                scales: {
+                    x: { ticks: { color: '#64748b', maxTicksLimit: 12 }, grid: { color: '#1e293b' }, title: { display: true, text: '秒', color: '#94a3b8' } },
+                    y: { ticks: { color: '#64748b' }, grid: { color: '#1e293b' } },
+                },
+            }
+        });
+    } catch (e) {
+        summary.innerHTML = `<span>ECG 加载失败: ${e.message}</span>`;
+    }
+}
+
+// ── Generate Report ────────────────────────────────────────
+async function generateReport() {
+    const patient = document.getElementById('patient-select').value;
+    if (!patient) { alert('请先选择患者'); return; }
+
+    const area = document.getElementById('report-area');
+    const exportButton = document.getElementById('export-report-btn');
+    currentReport = null;
+    exportButton.disabled = true;
+    area.innerHTML = '<div class="loading"><div class="spinner"></div>正在调用大模型生成报告，请稍候...</div>';
+
+    try {
+        const res = await fetch(`${API}/api/reports/${patient}/generate`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ hours: 168 }),
+        });
+        const data = await res.json();
+
+        if (data.report) {
+            currentReport = {
+                patientHash: data.patient_hash || patient,
+                model: data.model || '',
+                dataPoints: data.data_points ?? '',
+                success: Boolean(data.success),
+                report: data.report,
+                generatedAt: new Date().toLocaleString('zh-CN', { hour12: false }),
+            };
+            exportButton.disabled = false;
+            area.innerHTML = `
+                <div class="report-meta">
+                    模型: ${data.model} | 数据点: ${data.data_points} | ${data.success ? '✅ 成功' : '⚠ 规则生成'}
+                </div>
+                <div class="report-content">${markdownToHtml(data.report)}</div>
+            `;
+        } else {
+            area.innerHTML = '<div class="loading">报告生成失败</div>';
+        }
+    } catch (e) {
+        area.innerHTML = `<div class="loading">❌ 生成失败: ${e.message}</div>`;
+    }
+}
+
+function exportReport() {
+    if (!currentReport || !currentReport.report) {
+        alert('请先生成报告');
+        return;
+    }
+
+    const patientLabel = currentReport.patientHash ? currentReport.patientHash.slice(0, 8) : 'unknown';
+    const statusText = currentReport.success ? '大模型生成' : '规则生成';
+    const reportHtml = markdownToHtml(currentReport.report);
+    const html = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>健康监测报告-${patientLabel}</title>
+<style>
+body { font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif; color: #111827; background: #f8fafc; margin: 0; padding: 32px; }
+.page { max-width: 920px; margin: 0 auto; background: white; border: 1px solid #e5e7eb; padding: 36px 44px; }
+.export-meta { color: #64748b; font-size: 13px; border-bottom: 1px solid #e5e7eb; padding-bottom: 14px; margin-bottom: 22px; line-height: 1.8; }
+h1 { font-size: 26px; margin: 0 0 18px; color: #0f172a; border-bottom: 2px solid #2563eb; padding-bottom: 12px; }
+h2 { font-size: 18px; margin: 24px 0 12px; color: #1d4ed8; }
+h3 { font-size: 15px; margin: 16px 0 8px; color: #111827; }
+p, li { font-size: 14px; line-height: 1.8; }
+ul { margin: 8px 0 12px 22px; padding: 0; }
+table { width: 100%; border-collapse: collapse; margin: 12px 0 18px; font-size: 13px; }
+th, td { border: 1px solid #dbe3ef; padding: 9px 10px; text-align: left; vertical-align: top; }
+th { background: #eff6ff; color: #1d4ed8; }
+@media print {
+    body { background: white; padding: 0; }
+    .page { border: 0; padding: 0; max-width: none; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+    <div class="export-meta">
+        患者标识：${escapeHtml(patientLabel)}...<br>
+        导出时间：${escapeHtml(new Date().toLocaleString('zh-CN', { hour12: false }))}<br>
+        报告生成时间：${escapeHtml(currentReport.generatedAt)}<br>
+        模型：${escapeHtml(currentReport.model)} | 数据点：${escapeHtml(currentReport.dataPoints)} | 状态：${escapeHtml(statusText)}
+    </div>
+    ${reportHtml}
+</div>
+</body>
+</html>`;
+
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const date = new Date().toISOString().slice(0, 10);
+    link.href = url;
+    link.download = `健康监测报告-${patientLabel}-${date}.html`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+}
+
+// ── Helpers ────────────────────────────────────────────────
+function formatTime(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    return `${d.getMonth()+1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`;
+}
+
+function markdownToHtml(md) {
+    const lines = escapeHtml(md || '').split('\n');
+    const html = [];
+    let inList = false;
+
+    const closeList = () => {
+        if (inList) {
+            html.push('</ul>');
+            inList = false;
+        }
+    };
+    const inline = (text) => text.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line) {
+            closeList();
+            continue;
+        }
+
+        if (line.startsWith('|') && lines[i + 1] && /^\|?[\s:|-]+\|[\s:|-]*$/.test(lines[i + 1].trim())) {
+            closeList();
+            const headers = line.split('|').slice(1, -1).map(cell => inline(cell.trim()));
+            i += 2;
+            const rows = [];
+            while (i < lines.length && lines[i].trim().startsWith('|')) {
+                rows.push(lines[i].trim().split('|').slice(1, -1).map(cell => inline(cell.trim())));
+                i++;
+            }
+            i--;
+            html.push('<table><thead><tr>' + headers.map(h => `<th>${h}</th>`).join('') + '</tr></thead><tbody>');
+            rows.forEach(row => {
+                html.push('<tr>' + row.map(cell => `<td>${cell}</td>`).join('') + '</tr>');
+            });
+            html.push('</tbody></table>');
+            continue;
+        }
+
+        if (line.startsWith('### ')) {
+            closeList();
+            html.push(`<h3>${inline(line.slice(4))}</h3>`);
+        } else if (line.startsWith('## ')) {
+            closeList();
+            html.push(`<h2>${inline(line.slice(3))}</h2>`);
+        } else if (line.startsWith('# ')) {
+            closeList();
+            html.push(`<h1>${inline(line.slice(2))}</h1>`);
+        } else if (line.startsWith('- ')) {
+            if (!inList) {
+                html.push('<ul>');
+                inList = true;
+            }
+            html.push(`<li>${inline(line.slice(2))}</li>`);
+        } else {
+            closeList();
+            html.push(`<p>${inline(line)}</p>`);
+        }
+    }
+    closeList();
+    return html.join('');
+}
+
+function escapeHtml(value) {
+    return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function loadDashboard() {
+    const patient = document.getElementById('patient-select').value;
+    if (patient) {
+        loadLatest(patient);
+        loadAlerts(patient);
+        loadTrend(patient, currentField);
+        loadEcg(patient);
+    }
+}
+
+// ── Init ───────────────────────────────────────────────────
+document.getElementById('patient-select').addEventListener('change', loadDashboard);
+document.getElementById('time-range').addEventListener('change', () => {
+    const patient = document.getElementById('patient-select').value;
+    if (patient) loadTrend(patient, currentField);
+});
+
+loadStats();
+loadPatients();
+setInterval(() => { loadStats(); }, 30000);
+setInterval(() => {
+    const patient = document.getElementById('patient-select').value;
+    if (patient) { loadLatest(patient); loadAlerts(patient); loadEcg(patient); }
+}, 10000);
+</script>
+</body>
+</html>

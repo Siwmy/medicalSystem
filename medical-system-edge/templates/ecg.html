@@ -1,0 +1,289 @@
+{% extends "base.html" %}
+{% set active_page = 'ecg' %}
+{% block title %}健康守护 - ECG监护{% endblock %}
+
+{% block content %}
+<div class="page detail-page ecg-page">
+    <header class="detail-header">
+        <a href="/" class="back-btn">
+            <svg viewBox="0 0 24 24"><path fill="currentColor" d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
+        </a>
+        <h2 class="detail-title">ECG 监护</h2>
+    </header>
+
+    <section class="ecg-hero">
+        <div class="ecg-hero-card">
+            <div class="ecg-hero-head">
+                <div>
+                    <div class="ecg-caption">边缘端节律分析</div>
+                    <div class="ecg-main-value" id="ecgHeartRate">--</div>
+                    <div class="ecg-main-unit">ECG推导心率 bpm</div>
+                </div>
+                <div class="ecg-status-badge" id="ecgStatusBadge">等待数据</div>
+            </div>
+            <div class="ecg-message" id="ecgMessage">等待 ECG 波形上传...</div>
+        </div>
+    </section>
+
+    <section class="stats-row ecg-stats-row">
+        <div class="stat-card">
+            <div class="stat-label">R峰数量</div>
+            <div class="stat-value" id="ecgPeakCount">--</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">信号质量</div>
+            <div class="stat-value" id="ecgSignalQuality">--</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">采样率</div>
+            <div class="stat-value" id="ecgSampleRate">--</div>
+        </div>
+    </section>
+
+    <section class="chart-section">
+        <div class="chart-title">实时 ECG 波形</div>
+        <div class="chart-container ecg-chart-panel">
+            <canvas class="main-chart ecg-chart" id="ecgChart"></canvas>
+        </div>
+    </section>
+
+    <section class="chart-section">
+        <div class="chart-title">第二层模型复核</div>
+        <div class="ecg-model-panel">
+            <div class="ecg-model-grid">
+                <div class="ecg-model-card">
+                    <span class="ecg-model-label">是否触发</span>
+                    <span class="ecg-model-value" id="modelTriggered">--</span>
+                </div>
+                <div class="ecg-model-card">
+                    <span class="ecg-model-label">模型后端</span>
+                    <span class="ecg-model-value" id="modelBackend">--</span>
+                </div>
+                <div class="ecg-model-card">
+                    <span class="ecg-model-label">预测类别</span>
+                    <span class="ecg-model-value" id="modelLabel">--</span>
+                </div>
+                <div class="ecg-model-card">
+                    <span class="ecg-model-label">置信度</span>
+                    <span class="ecg-model-value" id="modelConfidence">--</span>
+                </div>
+            </div>
+            <div class="ecg-model-message" id="modelMessage">暂无模型复核结果</div>
+            <div class="ecg-window-box" id="reviewWindowBox">
+                <div class="ecg-window-title">当前模型复核窗口</div>
+                <div class="ecg-window-text" id="reviewWindowText">暂无窗口信息</div>
+            </div>
+        </div>
+    </section>
+
+    <section class="chart-section">
+        <div class="chart-title">节律筛查</div>
+        <div class="ecg-flag-grid">
+            <div class="ecg-flag-card" id="rhythmCard">
+                <span class="ecg-flag-label">基础节律</span>
+                <span class="ecg-flag-value" id="rhythmValue">--</span>
+            </div>
+            <div class="ecg-flag-card" id="irregularCard">
+                <span class="ecg-flag-label">节律不齐</span>
+                <span class="ecg-flag-value" id="irregularValue">--</span>
+            </div>
+            <div class="ecg-flag-card" id="afCard">
+                <span class="ecg-flag-label">疑似房颤</span>
+                <span class="ecg-flag-value" id="afValue">--</span>
+            </div>
+            <div class="ecg-flag-card" id="pvcCard">
+                <span class="ecg-flag-label">疑似室早</span>
+                <span class="ecg-flag-value" id="pvcValue">--</span>
+            </div>
+        </div>
+    </section>
+
+    <section class="chart-section">
+        <div class="chart-title">RR 间期（ms）</div>
+        <div class="ecg-rr-list" id="rrList">
+            <div class="alert-empty">暂无 RR 间期数据</div>
+        </div>
+    </section>
+
+    <section class="chart-section">
+        <div class="chart-title">最近告警</div>
+        <div class="alert-list" id="alertList">
+            <div class="alert-empty">暂无告警</div>
+        </div>
+    </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const ecgCanvasId = 'ecgChart';
+
+    function setStatusBadge(status, text) {
+        const badge = document.getElementById('ecgStatusBadge');
+        badge.textContent = text;
+        badge.className = 'ecg-status-badge ' + status;
+    }
+
+    function setFlag(cardId, valueId, active, text) {
+        const card = document.getElementById(cardId);
+        const value = document.getElementById(valueId);
+        card.className = 'ecg-flag-card ' + (active ? 'active' : 'inactive');
+        value.textContent = text;
+    }
+
+    function drawECGWaveform(canvasId, samples) {
+        const canvas = document.getElementById(canvasId);
+        if (!canvas || !samples || samples.length < 2) return;
+
+        const ctx = canvas.getContext('2d');
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
+        canvas.width = rect.width * dpr;
+        canvas.height = rect.height * dpr;
+        ctx.scale(dpr, dpr);
+
+        const w = rect.width;
+        const h = rect.height;
+        const pad = {top: 16, right: 8, bottom: 16, left: 8};
+        const cw = w - pad.left - pad.right;
+        const ch = h - pad.top - pad.bottom;
+
+        const min = Math.min(...samples);
+        const max = Math.max(...samples);
+        const range = Math.max(max - min, 0.1);
+
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = 'rgba(255,255,255,0.02)';
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.strokeStyle = 'rgba(102, 252, 241, 0.08)';
+        ctx.lineWidth = 1;
+        for (let i = 0; i <= 6; i++) {
+            const y = pad.top + (ch / 6) * i;
+            ctx.beginPath();
+            ctx.moveTo(pad.left, y);
+            ctx.lineTo(w - pad.right, y);
+            ctx.stroke();
+        }
+        for (let i = 0; i <= 8; i++) {
+            const x = pad.left + (cw / 8) * i;
+            ctx.beginPath();
+            ctx.moveTo(x, pad.top);
+            ctx.lineTo(x, h - pad.bottom);
+            ctx.stroke();
+        }
+
+        ctx.beginPath();
+        ctx.strokeStyle = '#66fcf1';
+        ctx.lineWidth = 2;
+        samples.forEach((sample, index) => {
+            const x = pad.left + (index / (samples.length - 1)) * cw;
+            const y = pad.top + ch - ((sample - min) / range) * ch;
+            if (index === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        const glow = ctx.createLinearGradient(0, pad.top, 0, h - pad.bottom);
+        glow.addColorStop(0, 'rgba(102, 252, 241, 0.18)');
+        glow.addColorStop(1, 'rgba(102, 252, 241, 0.01)');
+        ctx.lineTo(w - pad.right, h - pad.bottom);
+        ctx.lineTo(pad.left, h - pad.bottom);
+        ctx.closePath();
+        ctx.fillStyle = glow;
+        ctx.fill();
+    }
+
+    async function refresh() {
+        try {
+            const [ecgRes, alertsRes] = await Promise.all([
+                fetch('/api/ecg/latest'),
+                fetch('/api/alerts?limit=8'),
+            ]);
+            const ecg = await ecgRes.json();
+            const alerts = await alertsRes.json();
+
+            if (!ecg || !ecg.analysis) {
+                setStatusBadge('waiting', '等待数据');
+                return;
+            }
+
+            const analysis = ecg.analysis;
+            const status = analysis.status || 'normal';
+            const statusTextMap = {
+                normal: '节律正常',
+                warning: '需要关注',
+                critical: '高风险'
+            };
+
+            document.getElementById('ecgHeartRate').textContent = analysis.derived_heart_rate ?? '--';
+            document.getElementById('ecgPeakCount').textContent = analysis.r_peak_count ?? '--';
+            document.getElementById('ecgSignalQuality').textContent = analysis.signal_quality === 'good' ? '良好' : '较差';
+            document.getElementById('ecgSampleRate').textContent = analysis.sample_rate ? `${analysis.sample_rate}Hz` : '--';
+            document.getElementById('ecgMessage').textContent = analysis.message || '暂无分析结果';
+            setStatusBadge(status, statusTextMap[status] || '等待数据');
+
+            const triggered = analysis.model_triggered ? '已触发' : '未触发';
+            document.getElementById('modelTriggered').textContent = triggered;
+            document.getElementById('modelBackend').textContent = analysis.model_backend || '--';
+            document.getElementById('modelLabel').textContent = analysis.model_label || '--';
+            document.getElementById('modelConfidence').textContent =
+                analysis.model_confidence ? `${(analysis.model_confidence * 100).toFixed(2)}%` : '--';
+            document.getElementById('modelMessage').textContent = analysis.model_message || '暂无模型复核结果';
+
+            const reviewWindow = analysis.model_inference && analysis.model_inference.review_window;
+            const reviewWindowText = document.getElementById('reviewWindowText');
+            const reviewWindowBox = document.getElementById('reviewWindowBox');
+            if (reviewWindow) {
+                reviewWindowBox.className = 'ecg-window-box active';
+                reviewWindowText.textContent =
+                    `起点 ${reviewWindow.start_index}，终点 ${reviewWindow.end_index}，中心 ${reviewWindow.center_index}，` +
+                    `窗口时长 ${reviewWindow.window_seconds} 秒，采样点 ${reviewWindow.samples_count}`;
+            } else {
+                reviewWindowBox.className = 'ecg-window-box';
+                reviewWindowText.textContent = '暂无窗口信息';
+            }
+
+            setFlag('rhythmCard', 'rhythmValue', analysis.rhythm_status === 'normal', analysis.rhythm_status === 'critical' ? '异常' : analysis.rhythm_status === 'warning' ? '波动' : '正常');
+            setFlag('irregularCard', 'irregularValue', !!analysis.irregular_rhythm, analysis.irregular_rhythm ? '是' : '否');
+            setFlag('afCard', 'afValue', !!analysis.possible_af, analysis.possible_af ? '疑似' : '未见');
+            setFlag('pvcCard', 'pvcValue', !!analysis.possible_pvc, analysis.possible_pvc ? '疑似' : '未见');
+
+            const rrList = document.getElementById('rrList');
+            if (analysis.rr_intervals_ms && analysis.rr_intervals_ms.length > 0) {
+                rrList.innerHTML = analysis.rr_intervals_ms.map(v => `<span class="ecg-rr-chip">${v}</span>`).join('');
+            } else {
+                rrList.innerHTML = '<div class="alert-empty">暂无 RR 间期数据</div>';
+            }
+
+            if (ecg.samples && ecg.samples.length > 1) {
+                drawECGWaveform(ecgCanvasId, ecg.samples);
+            }
+
+            const ecgAlerts = alerts.filter(a => a.metric === 'ecg');
+            const alertList = document.getElementById('alertList');
+            if (ecgAlerts.length > 0) {
+                alertList.innerHTML = ecgAlerts.map(a => {
+                    const time = formatTime(a.time);
+                    const cls = a.level === 'critical' ? 'alert-critical' : 'alert-warning';
+                    return `<div class="alert-item ${cls}">
+                        <span class="alert-time">${time}</span>
+                        <span class="alert-msg">${a.message}</span>
+                    </div>`;
+                }).join('');
+            } else {
+                alertList.innerHTML = '<div class="alert-empty">暂无告警</div>';
+            }
+        } catch (e) {
+            console.error(e);
+            setStatusBadge('waiting', '加载失败');
+        }
+    }
+
+    refresh();
+    setInterval(refresh, 2000);
+    window.addEventListener('resize', refresh);
+});
+</script>
+{% endblock %}
